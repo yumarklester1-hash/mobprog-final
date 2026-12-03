@@ -17,7 +17,17 @@ A mobile application developed as a final project for Mobile Programming using R
 5. Run [`supabase/migrations/20261126070000_admin_and_live_appointments.sql`](./supabase/migrations/20261126070000_admin_and_live_appointments.sql) to enable the in-app clinic dashboard, secure administrator permissions, and appointment change notifications.
 6. In Supabase **Authentication → Providers**, enable email/password sign-in. Email confirmation may remain enabled; new patients will be prompted to confirm before signing in.
 7. In Supabase **Authentication → URL Configuration**, add `dental-app://login` and `dental-app://reset-password` to the allowed redirect URLs for email confirmation and password resets.
-8. Create each clinic doctor as a user in the app. The account starts as a patient. An administrator can promote the account to a dentist and add its specialty in the app's **Dentists** section. Do not let users choose their role during sign-up.
+8. Install the Supabase CLI in the project, sign in, link the project, and deploy both secure doctor-account functions:
+
+   ```sh
+   npm install --save-dev supabase
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase functions deploy create-doctor-account
+   npx supabase functions deploy reset-doctor-password
+   ```
+
+   The functions use Supabase's server-side `SUPABASE_SERVICE_ROLE_KEY`; never add that key to the app or commit it. Administrators can create doctor accounts and reset a selected doctor's password in the app's **Dentists** section. Both actions generate a unique temporary password shown once to the administrator; password resets use six characters. Share it privately, and have the doctor change it from their profile after signing in. Existing doctor accounts remain available.
 
    To provision the clinic's first administrator, create a regular account for that person, then run this one-time statement in the Supabase SQL Editor (replace the email):
 
@@ -27,7 +37,7 @@ A mobile application developed as a final project for Mobile Programming using R
    where email = 'clinic-admin@example.com';
    ```
 
-   Administrator access is intentionally not self-service: only the initial account needs this one-time database step. After that, clinic staff can review all bookings, change appointment statuses, promote existing accounts to dentists, update dentist specialties, and manage dentist profile photos in the app. Creating login accounts still happens through the normal sign-up flow.
+   Administrator access is intentionally not self-service: only the initial account needs this one-time database step. After that, clinic staff can review all bookings, change appointment statuses, create doctor accounts, reset doctor passwords, update dentist specialties, and manage dentist profile photos in the app. Patient registration remains available through the normal sign-up flow.
 9. Restart Expo after setting environment variables: `npx expo start -c`.
 
 For EAS builds, also define `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in the EAS environment used by the build.

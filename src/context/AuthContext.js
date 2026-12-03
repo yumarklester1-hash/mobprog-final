@@ -37,6 +37,15 @@ async function getProfilePhotoUrl(path) {
   return data.signedUrl;
 }
 
+async function throwFunctionError(error) {
+  const response = error.context;
+  if (response && typeof response.json === 'function') {
+    const result = await response.json();
+    if (typeof result?.error === 'string') throw new Error(result.error);
+  }
+  throw error;
+}
+
 function getPhotoContentType(uri, mimeType) {
   const normalizedMimeType = mimeType?.split(';')[0].toLowerCase();
   if (PROFILE_PHOTO_MIME_TYPES.has(normalizedMimeType)) return normalizedMimeType;
@@ -243,6 +252,39 @@ export function AuthProvider({ children }) {
     return updatedProfile;
   };
 
+  const createDoctorAccount = async (details) => {
+    if (user?.role !== 'admin') throw new Error('Only administrators can create doctor accounts.');
+    if (!supabase) throw new Error(supabaseConfigError);
+    const { data, error: createError } = await supabase.functions.invoke('create-doctor-account', {
+      body: details,
+    });
+    if (createError) await throwFunctionError(createError);
+    if (
+      !data?.profile?.id
+      || data.profile.role !== 'doctor'
+      || typeof data.temporaryPassword !== 'string'
+    ) {
+      throw new Error('The doctor account was created, but its login details were not returned.');
+    }
+
+    const createdProfile = mapProfile(data.profile, data.profile.email);
+    setUsers((current) => [createdProfile, ...current.filter((item) => item.id !== createdProfile.id)]);
+    return { profile: createdProfile, temporaryPassword: data.temporaryPassword };
+  };
+
+  const resetDoctorPassword = async (doctorId) => {
+    if (user?.role !== 'admin') throw new Error('Only administrators can reset doctor passwords.');
+    if (!supabase) throw new Error(supabaseConfigError);
+    const { data, error: resetError } = await supabase.functions.invoke('reset-doctor-password', {
+      body: { doctorId },
+    });
+    if (resetError) await throwFunctionError(resetError);
+    if (typeof data?.email !== 'string' || typeof data?.temporaryPassword !== 'string') {
+      throw new Error('The password was reset, but the temporary password was not returned.');
+    }
+    return data;
+  };
+
   const uploadUserProfilePhoto = async (profileId, uri, base64, mimeType) => {
     if (user?.role !== 'admin') throw new Error('Only administrators can manage doctor photos.');
     if (!supabase) throw new Error(supabaseConfigError);
@@ -341,12 +383,14 @@ export function AuthProvider({ children }) {
     register,
     updateUser,
     updateDoctorProfile,
+    createDoctorAccount,
+    resetDoctorPassword,
     uploadProfilePhoto,
     uploadUserProfilePhoto,
     updatePassword,
     requestPasswordReset,
     logout,
-  }), [user, users, doctors, ready, error, load]);
+  }), [user, users, doctors, ready, error, load, createDoctorAccount, resetDoctorPassword]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

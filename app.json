@@ -5,6 +5,11 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#E6F5F3"
+    },
     "userInterfaceStyle": "light",
     "scheme": "dental-app",
     "plugins": [
@@ -12,7 +17,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos to set your profile picture."
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos to set your profile picture.",
+          "microphonePermission": false
         }
       ]
     ],
@@ -21,13 +27,11 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#E6F5F3",
+        "backgroundImage": "./assets/android-icon-background.png",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ],
       "package": "Mobprog.DentalApp"
     },
     "web": {

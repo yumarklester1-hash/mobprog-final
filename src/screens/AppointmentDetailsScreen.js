@@ -30,6 +30,7 @@ export default function AppointmentDetailsScreen() {
           : item.patientId === user?.id),
   );
   const patient = users.find((item) => item.id === appointment?.patientId);
+  const doctor = users.find((item) => item.id === appointment?.doctorId);
   const patientProfilePhoto = patient?.profilePhoto || appointment?.patientProfilePhoto;
   const appointmentsRoute = user?.role === 'admin'
     ? '/admin'
@@ -105,25 +106,25 @@ export default function AppointmentDetailsScreen() {
           <DetailRow icon="time-outline" label="Time" value={appointment.time} />
           {user?.role === 'doctor' || user?.role === 'admin' ? (
             <>
-              <View style={styles.patientProfile}>
-                <View style={styles.patientAvatar}>
-                  {patientProfilePhoto ? (
-                    <Image source={{ uri: patientProfilePhoto }} style={styles.patientAvatarImage} />
-                  ) : (
-                    <Ionicons name="person-outline" size={25} color={colors.primary} />
-                  )}
-                </View>
-                <View style={styles.patientProfileInfo}>
-                  <Text style={styles.patientProfileName}>{patient?.name || appointment.patientName || 'Patient'}</Text>
-                  <Text style={styles.patientProfileCaption}>Patient profile</Text>
-                </View>
-              </View>
+              <ProfileSummary
+                name={patient?.name || appointment.patientName || 'Patient'}
+                caption="Patient profile"
+                photo={patientProfilePhoto}
+                colors={colors}
+                styles={styles}
+              />
               <DetailRow icon="mail-outline" label="Patient email" value={patient?.email || appointment.patientEmail} />
               {patient?.phone || appointment.patientPhone ? (
                 <DetailRow icon="call-outline" label="Patient phone" value={patient?.phone || appointment.patientPhone} />
               ) : null}
               {user?.role === 'admin' ? (
-                <DetailRow icon="person-outline" label="Dentist" value={appointment.doctorName} />
+                <ProfileSummary
+                  name={doctor?.name || appointment.doctorName}
+                  caption={doctor?.specialty || 'Dentist profile'}
+                  photo={doctor?.profilePhoto}
+                  colors={colors}
+                  styles={styles}
+                />
               ) : null}
             </>
           ) : (
@@ -162,6 +163,24 @@ export default function AppointmentDetailsScreen() {
   );
 }
 
+function ProfileSummary({ name, caption, photo, colors, styles }) {
+  return (
+    <View style={styles.profileSummary}>
+      <View style={styles.profileAvatar}>
+        {photo ? (
+          <Image source={{ uri: photo }} style={styles.profileAvatarImage} />
+        ) : (
+          <Ionicons name="person-outline" size={25} color={colors.primary} />
+        )}
+      </View>
+      <View style={styles.profileSummaryInfo}>
+        <Text style={styles.profileSummaryName}>{name}</Text>
+        <Text style={styles.profileSummaryCaption}>{caption}</Text>
+      </View>
+    </View>
+  );
+}
+
 function DetailRow({ icon, label, value }) {
   const { colors, typography } = useTheme();
   const styles = createStyles(colors, typography);
@@ -186,12 +205,12 @@ function createStyles(colors, typography) {
   title: { ...typography.h1, marginTop: spacing.lg },
   detailsCard: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.xl },
   detailRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm },
-  patientProfile: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing.sm },
-  patientAvatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  patientAvatarImage: { width: '100%', height: '100%' },
-  patientProfileInfo: { marginLeft: spacing.md },
-  patientProfileName: { ...typography.body, fontWeight: '700' },
-  patientProfileCaption: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
+  profileSummary: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: spacing.sm },
+  profileAvatar: { width: 52, height: 52, borderRadius: radius.pill, backgroundColor: colors.primaryLight, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  profileAvatarImage: { width: '100%', height: '100%' },
+  profileSummaryInfo: { marginLeft: spacing.md },
+  profileSummaryName: { ...typography.body, fontWeight: '700' },
+  profileSummaryCaption: { ...typography.caption, color: colors.textMuted, marginTop: 2 },
   detailText: { marginLeft: spacing.md },
   detailLabel: { ...typography.caption },
   detailValue: { ...typography.body, fontWeight: '600', marginTop: 2 },

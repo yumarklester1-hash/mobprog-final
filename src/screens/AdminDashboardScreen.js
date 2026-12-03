@@ -17,6 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import AppButton from '../components/AppButton';
 import AppointmentStatusBadge from '../components/AppointmentStatusBadge';
+import InputField from '../components/InputField';
 import LogoutButton from '../components/LogoutButton';
 import ThemeModeToggle from '../components/ThemeModeToggle';
 import { useAppointments } from '../context/AppointmentContext';
@@ -32,6 +33,8 @@ export default function AdminDashboardScreen() {
     user,
     users,
     updateDoctorProfile,
+    createDoctorAccount,
+    resetDoctorPassword,
     uploadUserProfilePhoto,
     refreshProfiles,
   } = useAuth();
@@ -44,10 +47,24 @@ export default function AdminDashboardScreen() {
   const [specialty, setSpecialty] = useState('');
   const [saving, setSaving] = useState(false);
   const [refreshingProfiles, setRefreshingProfiles] = useState(false);
+  const [createDoctorVisible, setCreateDoctorVisible] = useState(false);
+  const [doctorForm, setDoctorForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    specialty: '',
+  });
+  const [doctorFormErrors, setDoctorFormErrors] = useState({});
+  const [creatingDoctor, setCreatingDoctor] = useState(false);
+  const [createdDoctor, setCreatedDoctor] = useState(null);
+  const [resetPasswordVisible, setResetPasswordVisible] = useState(false);
+  const [resetPasswordLoading, setResetPasswordLoading] = useState(false);
+  const [resetPasswordError, setResetPasswordError] = useState('');
+  const [resetPasswordResult, setResetPasswordResult] = useState(null);
   const styles = createStyles(colors, typography);
 
   const doctors = users.filter((item) => item.role === 'doctor');
-  const candidates = users.filter((item) => item.role === 'patient');
   const visibleAppointments = useMemo(() => {
     const query = search.trim().toLowerCase();
     return appointments.filter((item) => {
@@ -71,6 +88,98 @@ export default function AdminDashboardScreen() {
   const openProfile = (profile) => {
     setSelectedProfile(profile);
     setSpecialty(profile.specialty || '');
+  };
+
+  const openCreateDoctor = () => {
+    setDoctorForm({
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      specialty: '',
+    });
+    setDoctorFormErrors({});
+    setCreatedDoctor(null);
+    setCreateDoctorVisible(true);
+  };
+
+  const closeCreateDoctor = () => {
+    if (creatingDoctor) return;
+    setCreateDoctorVisible(false);
+    setCreatedDoctor(null);
+    setDoctorForm({
+      firstName: '',
+      lastName: '',
+      email: '',
+      phone: '',
+      specialty: '',
+    });
+    setDoctorFormErrors({});
+  };
+
+  const updateDoctorForm = (field) => (value) => {
+    setDoctorForm((current) => ({ ...current, [field]: value }));
+    setDoctorFormErrors({});
+  };
+
+  const openPasswordReset = () => {
+    setResetPasswordError('');
+    setResetPasswordResult(null);
+    setResetPasswordVisible(true);
+  };
+
+  const closePasswordReset = () => {
+    if (resetPasswordLoading) return;
+    setResetPasswordVisible(false);
+    setResetPasswordError('');
+    setResetPasswordResult(null);
+  };
+
+  const submitPasswordReset = async () => {
+    if (!selectedProfile) return;
+    setResetPasswordLoading(true);
+    setResetPasswordError('');
+    try {
+      setResetPasswordResult(await resetDoctorPassword(selectedProfile.id));
+    } catch (error) {
+      setResetPasswordError(error.message || 'Unable to reset the doctor password.');
+    } finally {
+      setResetPasswordLoading(false);
+    }
+  };
+
+  const submitCreateDoctor = async () => {
+    const errors = {};
+    if (!doctorForm.firstName.trim()) errors.firstName = 'First name is required.';
+    if (!doctorForm.lastName.trim()) errors.lastName = 'Last name is required.';
+    if (!doctorForm.email.trim()) errors.email = 'Email is required.';
+    else if (!/\S+@\S+\.\S+/.test(doctorForm.email)) errors.email = 'Enter a valid email.';
+    if (!doctorForm.phone.trim()) errors.phone = 'Phone number is required.';
+    if (!doctorForm.specialty.trim()) errors.specialty = 'Specialty is required.';
+    setDoctorFormErrors(errors);
+    if (Object.keys(errors).length) return;
+
+    setCreatingDoctor(true);
+    try {
+      const { profile, temporaryPassword } = await createDoctorAccount({
+        firstName: doctorForm.firstName.trim(),
+        lastName: doctorForm.lastName.trim(),
+        name: `${doctorForm.firstName.trim()} ${doctorForm.lastName.trim()}`,
+        email: doctorForm.email.trim().toLowerCase(),
+        phone: doctorForm.phone.trim(),
+        specialty: doctorForm.specialty.trim(),
+      });
+      setCreatedDoctor({
+        email: profile.email,
+        temporaryPassword,
+      });
+    } catch (error) {
+      setDoctorFormErrors({
+        form: error.message || 'Unable to create the doctor account. Please try again.',
+      });
+    } finally {
+      setCreatingDoctor(false);
+    }
   };
 
   const refreshClinicData = async () => {
@@ -153,7 +262,11 @@ export default function AdminDashboardScreen() {
             accessibilityRole="button"
             accessibilityLabel="Open profile"
           >
-            <Ionicons name="person-circle-outline" size={46} color={colors.primary} />
+            {user.profilePhoto ? (
+              <Image source={{ uri: user.profilePhoto }} style={styles.adminProfilePhoto} />
+            ) : (
+              <Ionicons name="person-circle-outline" size={46} color={colors.primary} />
+            )}
           </TouchableOpacity>
         </View>
 
@@ -245,8 +358,13 @@ export default function AdminDashboardScreen() {
           <>
             <Text style={styles.sectionTitle}>Dentist directory</Text>
             <Text style={styles.helperText}>
-              Update a dentist’s specialty or profile photo. New dentists should first create a regular account.
+              Create doctor accounts and update dentist specialties or profile photos.
             </Text>
+            <AppButton
+              title="Create doctor account"
+              onPress={openCreateDoctor}
+              style={styles.createDoctorButton}
+            />
             {doctors.length ? doctors.map((doctor) => (
               <TouchableOpacity
                 key={doctor.id}
@@ -264,29 +382,6 @@ export default function AdminDashboardScreen() {
             )) : (
               <Text style={styles.emptyText}>No dentist accounts yet.</Text>
             )}
-            {candidates.length ? (
-              <>
-                <Text style={styles.sectionTitle}>Add a dentist</Text>
-                <Text style={styles.helperText}>
-                  Select an existing patient account to make it a dentist account.
-                </Text>
-                {candidates.map((candidate) => (
-                  <TouchableOpacity
-                    key={candidate.id}
-                    style={styles.personCard}
-                    onPress={() => openProfile(candidate)}
-                    accessibilityRole="button"
-                  >
-                    <ProfileImage profile={candidate} colors={colors} />
-                    <View style={styles.personInfo}>
-                      <Text style={styles.personName}>{candidate.name || 'New account'}</Text>
-                      <Text style={styles.personDetail}>{candidate.email}</Text>
-                    </View>
-                    <Text style={styles.addLabel}>Add</Text>
-                  </TouchableOpacity>
-                ))}
-              </>
-            ) : null}
           </>
         )}
         <ThemeModeToggle />
@@ -325,7 +420,10 @@ export default function AdminDashboardScreen() {
               accessibilityLabel="Dentist specialty"
             />
             {selectedProfile?.role === 'doctor' ? (
-              <AppButton title="Change profile photo" variant="outline" onPress={changePhoto} style={styles.modalButton} />
+              <>
+                <AppButton title="Change profile photo" variant="outline" onPress={changePhoto} style={styles.modalButton} />
+                <AppButton title="Reset password" variant="outline" onPress={openPasswordReset} style={styles.modalButton} />
+              </>
             ) : null}
             <AppButton
               title={selectedProfile?.role === 'doctor' ? 'Save changes' : 'Add to dentist directory'}
@@ -333,6 +431,162 @@ export default function AdminDashboardScreen() {
               loading={saving}
               style={styles.modalButton}
             />
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={resetPasswordVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closePasswordReset}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {resetPasswordResult ? 'Temporary password' : 'Reset doctor password?'}
+              </Text>
+              {!resetPasswordLoading ? (
+                <TouchableOpacity
+                  onPress={closePasswordReset}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                >
+                  <Ionicons name="close" size={24} color={colors.secondary} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            {resetPasswordResult ? (
+              <View>
+                <Text style={styles.helperText}>
+                  The old password no longer works. Share this six-character temporary password privately; the doctor can change it from Profile.
+                </Text>
+                <Text style={styles.credentialLabel}>Email</Text>
+                <Text selectable style={styles.credentialValue}>{resetPasswordResult.email}</Text>
+                <Text style={styles.credentialLabel}>Temporary password</Text>
+                <Text selectable style={styles.credentialValue}>{resetPasswordResult.temporaryPassword}</Text>
+                <AppButton title="Done" onPress={closePasswordReset} style={styles.modalButton} />
+              </View>
+            ) : (
+              <View>
+                <Text style={styles.helperText}>
+                  Reset the password for {selectedProfile?.name}? Their current password will stop working immediately.
+                </Text>
+                {resetPasswordError ? (
+                  <Text style={styles.formError}>{resetPasswordError}</Text>
+                ) : null}
+                <AppButton
+                  title="Generate temporary password"
+                  onPress={submitPasswordReset}
+                  loading={resetPasswordLoading}
+                  style={styles.modalButton}
+                />
+                {!resetPasswordLoading ? (
+                  <AppButton
+                    title="Cancel"
+                    variant="outline"
+                    onPress={closePasswordReset}
+                    style={styles.modalButton}
+                  />
+                ) : null}
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={createDoctorVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeCreateDoctor}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, styles.createDoctorModalCard]}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>
+                {createdDoctor ? 'Doctor account created' : 'Create doctor account'}
+              </Text>
+              {!createdDoctor && !creatingDoctor ? (
+                <TouchableOpacity
+                  onPress={closeCreateDoctor}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close"
+                >
+                  <Ionicons name="close" size={24} color={colors.secondary} />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              {createdDoctor ? (
+                <View>
+                  <Text style={styles.helperText}>
+                    Share these credentials privately. The doctor can change the password from their profile after signing in.
+                  </Text>
+                  <Text style={styles.credentialLabel}>Email</Text>
+                  <Text selectable style={styles.credentialValue}>{createdDoctor.email}</Text>
+                  <Text style={styles.credentialLabel}>Temporary password</Text>
+                  <Text selectable style={styles.credentialValue}>{createdDoctor.temporaryPassword}</Text>
+                  <AppButton title="Done" onPress={closeCreateDoctor} style={styles.modalButton} />
+                </View>
+              ) : (
+                <View>
+                  <InputField
+                    label="First name"
+                    icon="person-outline"
+                    value={doctorForm.firstName}
+                    onChangeText={updateDoctorForm('firstName')}
+                    error={doctorFormErrors.firstName}
+                  />
+                  <InputField
+                    label="Last name"
+                    icon="person-outline"
+                    value={doctorForm.lastName}
+                    onChangeText={updateDoctorForm('lastName')}
+                    error={doctorFormErrors.lastName}
+                  />
+                  <InputField
+                    label="Email"
+                    icon="mail-outline"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    value={doctorForm.email}
+                    onChangeText={updateDoctorForm('email')}
+                    error={doctorFormErrors.email}
+                  />
+                  <InputField
+                    label="Phone number"
+                    icon="call-outline"
+                    keyboardType="phone-pad"
+                    value={doctorForm.phone}
+                    onChangeText={updateDoctorForm('phone')}
+                    error={doctorFormErrors.phone}
+                  />
+                  <InputField
+                    label="Specialty"
+                    icon="medical-outline"
+                    placeholder="e.g. General Dentistry"
+                    value={doctorForm.specialty}
+                    onChangeText={updateDoctorForm('specialty')}
+                    error={doctorFormErrors.specialty}
+                  />
+                  {doctorFormErrors.form ? (
+                    <Text style={styles.formError}>{doctorFormErrors.form}</Text>
+                  ) : null}
+                  <Text style={styles.helperText}>
+                    A unique temporary password is generated after creation. Share it privately; the doctor can change it from Profile.
+                  </Text>
+                  <AppButton
+                    title="Create account"
+                    onPress={submitCreateDoctor}
+                    loading={creatingDoctor}
+                    style={styles.modalButton}
+                  />
+                </View>
+              )}
+            </ScrollView>
           </View>
         </View>
       </Modal>
@@ -386,6 +640,7 @@ function createStyles(colors, typography) {
     title: { ...typography.h1, marginTop: spacing.xs, fontSize: 24 },
     subtitle: { ...typography.body, color: colors.textMuted, marginTop: spacing.xs },
     profileButton: { marginLeft: spacing.md, padding: spacing.xs },
+    adminProfilePhoto: { width: 46, height: 46, borderRadius: radius.pill },
     summaryRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
     tabs: { flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.border, marginTop: spacing.lg },
     tab: { flex: 1, alignItems: 'center', paddingVertical: spacing.md },
@@ -413,13 +668,18 @@ function createStyles(colors, typography) {
     personName: { ...typography.body, fontWeight: '700' },
     personDetail: { ...typography.caption, marginTop: spacing.xs },
     addLabel: { ...typography.caption, color: colors.primary, fontWeight: '700' },
+    createDoctorButton: { marginBottom: spacing.md },
     logout: { marginTop: spacing.lg },
     modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: spacing.lg },
     modalCard: { backgroundColor: colors.background, borderRadius: radius.lg, padding: spacing.lg },
+    createDoctorModalCard: { maxHeight: '90%' },
     modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md },
     modalTitle: { ...typography.h2 },
     inputLabel: { ...typography.caption, color: colors.secondary, fontWeight: '600', marginTop: spacing.lg, marginBottom: spacing.xs },
     specialtyInput: { height: 50, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md, color: colors.text, backgroundColor: colors.surface },
     modalButton: { marginTop: spacing.md },
+    formError: { ...typography.caption, color: colors.danger, marginBottom: spacing.sm },
+    credentialLabel: { ...typography.caption, color: colors.secondary, fontWeight: '600', marginTop: spacing.sm },
+    credentialValue: { ...typography.body, color: colors.text, marginTop: spacing.xs },
   });
 }

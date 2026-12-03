@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { AppointmentProvider, useAppointments } from '../src/context/AppointmentContext';
 import { ThemeProvider, useTheme } from '../src/context/ThemeContext';
@@ -43,6 +43,12 @@ function AppNavigator() {
   if (!auth.ready || !appointmentsReady || !theme.ready) {
     return (
       <View style={[styles.startup, { backgroundColor: theme.colors.background }]}>
+        <Image
+          source={require('../assets/splash-icon.png')}
+          style={styles.startupLogo}
+          resizeMode="contain"
+          accessibilityLabel="Dental app logo"
+        />
         <ActivityIndicator size="large" color={theme.colors.primary} />
       </View>
     );
@@ -73,6 +79,7 @@ function AppNavigator() {
 function createStyles(colors, typography) {
   return StyleSheet.create({
     startup: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: spacing.lg, backgroundColor: colors.background },
+    startupLogo: { width: 128, height: 128, marginBottom: spacing.lg },
     error: { ...typography.body, color: colors.danger, textAlign: 'center', marginBottom: spacing.md },
     retry: { ...typography.body, color: colors.primary, fontWeight: '700' },
   });
